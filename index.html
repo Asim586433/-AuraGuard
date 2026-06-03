@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AuraGuard | AI Reputation Management Platform</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Tailwind Configuration -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            900: '#134e4a',
+                        },
+                        dark: {
+                            bg: '#0f172a',
+                            surface: '#1e293b',
+                            border: '#334155'
+                        }
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-out',
+                        'slide-up': 'slideUp 0.5s ease-out',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        /* Glassmorphism Utilities */
+        .glass { 
+            background: rgba(30, 41, 59, 0.7); 
+            backdrop-filter: blur(12px); 
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05); 
+        }
+        
+        .glass-panel { 
+            background: linear-gradient(145deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95)); 
+            border: 1px solid rgba(148, 163, 184, 0.1); 
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        /* Loader */
+        .loader { 
+            border: 3px solid rgba(255,255,255,0.1); 
+            border-radius: 50%; 
+            border-top: 3px solid #14b8a6; 
+            width: 24px; height: 24px; 
+            animation: spin 1s linear infinite; 
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-dark-bg text-slate-200 font-sans antialiased overflow-x-hidden selection:bg-brand-500 selection:text-white transition-colors duration-300">
+
+    <!-- App Root -->
+    <div id="app" class="min-h-screen flex flex-col"></div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Global Modal Overlay -->
+    <div id="modal-overlay" class="fixed inset-0 bg-black/80 z-50 hidden flex items-center justify-center backdrop-blur-sm opacity-0 transition-opacity duration-300">
+        <div id="modal-content" class="bg-dark-surface border border-dark-border rounded-xl shadow-2xl w-full max-w-lg transform scale-95 transition-transform duration-300 overflow-hidden m-4 relative"></div>
+    </div>
+
+    <!-- MAIN JAVASCRIPT LOGIC -->
+    <script>
+        // --- DATA & STATE MANAGEMENT ---
+        const BRAND_NAME = "AuraGuard";
+        
+        const db = {
+            currentUser: null,
+            users: [
+                { id: 1, name: "Alex Sterling", email: "demo@auraguard.ai", role: "user", plan: "Pro", company: "Sterling Realty", avatar: "https://picsum.photos/seed/alex/40/40" },
+                { id: 2, name: "Sarah Admin", email: "admin@auraguard.ai", role: "admin", plan: "Enterprise", company: "AuraGuard Inc", avatar: "https://picsum.photos/seed/sarah/40/40" }
+            ],
+            reviews: [
+                { id: 101, platform: "Google", user: "John D.", rating: 5, date: "2023-10-25", content: "Absolutely fantastic service! The team went above and beyond.", sentiment: "Positive" },
+                { id: 102, platform: "Facebook", user: "Emily R.", rating: 3, date: "2023-10-24", content: "Good product but the shipping took a week longer than expected.", sentiment: "Neutral" },
+                { id: 103, platform: "Google", user: "Mike T.", rating: 1, date: "2023-10-23", content: "Terrible support. No one answered the phone for 2 days.", sentiment: "Negative" },
+                { id: 104, platform: "Trustpilot", user: "Sarah L.", rating: 5, date: "2023-10-22", content: "Life saver for our business. Highly recommended.", sentiment: "Positive" },
+            ],
+            campaigns: [
+                { id: 1, name: "Q4 Feedback Push", status: "Active", sent: 450, opened: 320, clicked: 85 },
+                { id: 2, name: "Holiday Promo", status: "Draft", sent: 0, opened: 0, clicked: 0 },
+            ],
+            integrations: [
+                { name: "Google Calendar", status: "Connected", icon: "ph-google-logo" },
+                { name: "HubSpot CRM", status: "Connected", icon: "ph-hubspot-logo" },
+                { name: "Apollo", status: "Disconnected", icon: "ph-rocket" },
+                { name: "LinkedIn", status: "Connected", icon: "ph-linkedin-logo" },
+                { name: "Stripe", status: "Active", icon: "ph-credit-card" }
+            ],
+            aiReplies: [
+                "Thank you so much for your kind words! We're thrilled to hear you had a great experience.",
+                "We apologize for the inconvenience. Please contact us at support@company.com so we can make it right.",
+                "Thanks for the feedback! We're constantly working to improve our shipping times."
+            ]
+        };
+
+        const state = {
+            view: 'landing',
+            sidebarOpen: true,
+            activeTab: 'overview',
+            darkMode: true
+        };
+
+        // --- GLOBAL ACTIONS ---
+
+        window.changeView = function(viewName) {
+            // Simulate route loading
+            state.view = viewName;
+            if (viewName === 'dashboard') {
+                // Show loader for dashboard transitions
+                const loader = document.createElement('div');
+                loader.id = 'global-loader';
+                loader.className = 'fixed inset-0 bg-dark-bg z-[100] flex items-center justify-center';
+                loader.innerHTML = '<div class="loader"></div>';
+                document.body.appendChild(loader);
+                
+                setTimeout(() => {
+                    loader.remove();
+                    render();
+                }, 600);
+            } else {
+                render();
+            }
+        };
+
+        window.changeTab = function(tabId) {
+            state.activeTab = tabId;
+            render();
+        };
+
+        window.toggleSidebar = function() {
+            state.sidebarOpen = !state.sidebarOpen;
+            render();
+        };
+
+        window.logout = function() {
+            db.currentUser = null;
+            state.activeTab = 'overview';
+            showToast('Logged out successfully.');
+            window.changeView('landing');
+        };
+
+        window.handleLogin = function(e) {
+            e.preventDefault();
+            const email = document.getElementById('email') ? document.getElementById('email').value : '';
+            const password = document.getElementById('password') ? document.getElementById('password').value : '';
+
+            if (email === 'demo@auraguard.ai' && password === 'password') {
+                db.currentUser = db.users[0];
+                state.activeTab = 'overview'; // User starts at overview
+                showToast('Welcome back, Alex!', 'success');
+                window.changeView('dashboard');
+            } else if (email === 'admin@auraguard.ai' && password === 'admin') {
+                db.currentUser = db.users[1];
+                state.activeTab = 'admin'; // Admin starts at admin panel
+                showToast('Admin access granted.', 'success');
+                window.changeView('dashboard'); // Route to same dashboard view, but different tab
+            } else {
+                showToast('Invalid credentials. Check demo details.', 'error');
+            }
+        };
+
+        // --- AI FEATURES ---
+
+        window.openAIReplyModal = function(reviewText) {
+            const content = `
+                <div class="p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-lg font-bold text-white flex items-center gap-2">
+                            <i class="ph-fill ph-sparkle text-brand-500"></i> AI Response Generator
+                        </h3>
+                        <button onclick="window.toggleModal('')" class="text-slate-400 hover:text-white transition-colors"><i class="ph ph-x text-lg"></i></button>
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-xs text-slate-500 mb-1 uppercase tracking-wider font-semibold">Original Review</label>
+                        <p class="text-sm text-slate-300 bg-slate-900 p-3 rounded border border-slate-700 italic">"${reviewText}"</p>
+                    </div>
+                    <div class="mb-4">
+                        <label class="block text-xs text-slate-500 mb-1 uppercase tracking-wider font-semibold">Generated Reply</label>
+                        <div class="relative">
+                            <textarea id="modal-reply-text" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-sm text-white h-32 focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none transition-all resize-none">Analyzing sentiment and drafting response...</textarea>
+                            <div class="absolute bottom-2 right-2 flex gap-2">
+                                <button onclick="window.copyToClipboard('modal-reply-text')" class="p-1.5 text-slate-400 hover:text-white bg-slate-700 rounded hover:bg-slate-600 transition-colors" title="Copy"><i class="ph ph-copy"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-3 pt-2">
+                        <button onclick="window.toggleModal('')" class="px-4 py-2 text-sm text-slate-300 hover:text-white transition-colors">Discard</button>
+                        <button onclick="showToast('Reply posted successfully!', 'success'); window.toggleModal('');" class="px-4 py-2 bg-brand-600 hover:bg-brand-500 text-white text-sm font-medium rounded-lg shadow-lg shadow-brand-500/20 transition-all">Post Reply</button>
+                    </div>
+                </div>
+            `;
+            window.toggleModal(content);
+            
+            // Simulate AI typing
+            setTimeout(() => {
+                const textArea = document.getElementById('modal-reply-text');
+                if(textArea) {
+                    textArea.value = "";
+                    const response = "Thank you for your feedback! We appreciate you taking the time to share your experience. Our team is committed to excellence and we'd love to make this right for you.";
+                    let i = 0;
+                    const interval = setInterval(() => {
+                        textArea.value += response.charAt(i);
+                        i++;
+                        if (i >= response.length) clearInterval(interval);
+                    }, 20);
+                }
+            }, 800);
+        };
+
+        window.generateResponse = function() {
+            const input = document.getElementById('ai-input');
+            const outputArea = document.getElementById('ai-output-area');
+            const outputText = document.getElementById('ai-output-text');
+            const btn = document.getElementById('ai-gen-btn');
+
+            if (!input || !input.value.trim()) {
+                showToast('Please enter a review text first.', 'error');
+                return;
+            }
+
+            // UI Loading State
+            if(btn) {
+                const originalContent = btn.innerHTML;
+                btn.innerHTML = `<i class="ph ph-spinner animate-spin"></i> Generating...`;
+                btn.disabled = true;
+            }
+
+            outputText.innerText = "Analyzing sentiment and keywords...";
+            outputArea.classList.remove('hidden');
+
+            setTimeout(() => {
+                // Randomly select a response
+                outputText.innerText = db.aiReplies[Math.floor(Math.random() * db.aiReplies.length)];
+                showToast('AI Response Generated!', 'success');
+                
+                // Reset Button
+                if(btn) {
+                    btn.innerHTML = `<i class="ph-bold ph-magic-wand"></i> Generate`;
+                    btn.disabled = false;
+                }
+            }, 1500);
+        };
+
+        window.copyToClipboard = function(elementId) {
+            let text = "";
+            if (typeof elementId === 'string') {
+                const el = document.getElementById(elementId);
+                if(el) text = el.value || el.innerText;
+            } else {
+                text = elementId;
+            }
+            navigator.clipboard.writeText(text);
+            showToast('Copied to clipboard', 'success');
+        };
+
+        window.toggleModal = function(content) {
+            const overlay = document.getElementById('modal-overlay');
+            const modalContent = document.getElementById('modal-content');
+            
+            if (overlay.classList.contains('hidden')) {
+                // Open
+                modalContent.innerHTML = content;
+                overlay.classList.remove('hidden');
+                // Trigger animation frame
+                requestAnimationFrame(() => {
+                    overlay.classList.remove('opacity-0');
+                    modalContent.classList.remove('scale-95');
+                    modalContent.classList.add('scale-100');
+                });
+            } else {
+                // Close
+                overlay.classList.add('opacity-0');
+                modalContent.classList.remove('scale-100');
+                modalContent.classList.add('scale-95');
+                setTimeout(() => {
+                    overlay.classList.add('hidden');
+                }, 300);
+            }
+        };
+
+        window.showReviewDetail = function(id) {
+            const review = db.reviews.find(r => r.id === id);
+            if(review) showToast(`Viewing full review from ${review.user}`, 'info');
+        };
+
+        // --- UTILITIES ---
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const styles = {
+                success: 'border-l-4 border-brand-500 text-white',
+                error: 'border-l-4 border-red-500 text-white',
+                info: 'border-l-4 border-blue-500 text-white'
+            };
+
+            const icons = {
+                success: 'ph-check-circle text-brand-500',
+                error: 'ph-warning-circle text-red-500',
+                info: 'ph-info text-blue-500'
+            };
+
+            toast.className = `glass-panel p-4 rounded shadow-lg flex items-center gap-3 animate-slide-up ${styles[type]} pointer-events-auto min-w-[300px]`;
+            toast.innerHTML = `
+                <i class="ph-fill ${icons[type]} text-xl"></i>
+                <span class="text-sm font-medium">${message}</span>
+            `;
+
+            container.appendChild(toast);
+            
+            // Auto dismiss
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(10px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // --- MAIN RENDER LOGIC (FIXED) ---
+
+        function render() {
+            const app = document.getElementById('app');
+            app.innerHTML = '';
+            
+            // Theme handling
+            if (state.darkMode) document.documentElement.classList.add('dark');
+            else document.documentElement.classList.remove('dark');
+
+            // Router
+            switch(state.view) {
+                case 'landing': 
+                    app.innerHTML = renderLanding(); 
+                    break;
+                case 'login': 
+                    app.innerHTML = renderLogin(); 
+                    break;
+                case 'dashboard': 
+                    // Unified Dashboard View: Handles both User and Admin content based on Tab
+                    app.innerHTML = renderDashboardLayout( resolveDashboardContent() ); 
+                    break;
+            }
+
+            // Re-attach Event Listeners
+            const loginForm = document.getElementById('login-form');
+            if (loginForm) loginForm.addEventListener('submit', window.handleLogin);
+            
+            const overlay = document.getElementById('modal-overlay');
+            overlay.onclick = (e) => {
+                if (e.target === overlay) window.toggleModal('');
+            };
+
+            // Initialize Charts if visible
+            if (state.view === 'dashboard') {
+                setTimeout(initCharts, 50);
+            }
+        }
+
+        // Helper to decide what content to show inside the dashboard shell
+        function resolveDashboardContent() {
+            // If current user is Admin AND active tab is 'admin', show Admin Panel
+            if (db.currentUser && db.currentUser.role === 'admin' && state.activeTab === 'admin') {
+                return renderAdminPanel();
+            }
+            // Otherwise, show standard dashboard content (includes Users and Admins clicking other tabs)
+            return renderDashboardContent();
+        }
+
+        // --- COMPONENT RENDERERS ---
+
+        function renderLanding() {
+            return `
+                <nav class="fixed w-full z-40 glass border-b border-white/5">
+                    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                        <div class="flex justify-between items-center h-16">
+                            <div class="flex items-center gap-2 cursor-pointer" onclick="window.changeView('landing')">
+                                <i class="ph-fill ph-shield-check text-brand-500 text-3xl"></i>
+                                <span class="font-display font-bold text-xl text-white tracking-tight">${BRAND_NAME}</span>
+                            </div>
+                            <div class="hidden md:flex space-x-8">
+                                <a href="#" class="text-slate-300 hover:text-brand-500 transition-colors text-sm font-medium">Features</a>
+                                <a href="#" class="text-slate-300 hover:text-brand-500 transition-colors text-sm font-medium">Solutions</a>
+                                <a href="#" class="text-slate-300 hover:text-brand-500 transition-colors text-sm font-medium">Pricing</a>
+                            </div>
+                            <div class="flex items-center gap-4">
+                                <button onclick="window.changeView('login')" class="text-slate-300 hover:text-white text-sm font-medium transition-colors">Sign In</button>
+                                <button onclick="window.changeView('login')" class="bg-brand-600 hover:bg-brand-500 text-white px-5 py-2 rounded-lg text-sm font-medium transition-all shadow-lg shadow-brand-500/20 hover:shadow-brand-500/40">Get Started</button>
+                            </div>
+                        </div>
+                    </div>
+                </nav>
+
+                <main class="pt-32 pb-16 sm:pt-40 sm:pb-24 overflow-hidden relative">
+                    <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[500px] bg-brand-500/20 rounded-full blur-[120px] -z-10"></div>
+
+                    <div class="max-w-7xl mx-auto px-4 text-center animate-fade-in">
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-500/10 border border-brand-500/20 text-brand-400 text-xs font-semibold mb-6">
+                            <span class="flex h-2 w-2 rounded-full bg-brand-500 animate-pulse"></span> New AI 2.0 Model Live
+                        </div>
+                        <h1 class="text-5xl sm:text-7xl font-display font-bold text-white tracking-tight mb-8 leading-[1.1]">
+                            Master Your Reputation <br class="hidden sm:block" />
+                            <span class="text-transparent bg-clip-text bg-gradient-to-r from-brand-400 to-cyan-400">With AI Precision</span>
+                        </h1>
+                        <p class="mt-4 text-xl text-slate-400 max-w-2xl mx-auto mb-10 leading-relaxed">
+                            Monitor reviews, automate responses, and turn customer feedback into growth. The all-in-one platform for modern brands who care.
+                        </p>
+                        <div class="flex flex-col sm:flex-row justify-center gap-4">
+                            <button onclick="window.changeView('login')" class="px-8 py-4 rounded-xl bg-brand-600 text-white font-semibold text-lg hover:bg-brand-500 transition-all shadow-xl shadow-brand-500/25 flex items-center justify-center gap-2 group">
+                                Start Free Trial <i class="ph-bold ph-arrow-right group-hover:translate-x-1 transition-transform"></i>
+                            </button>
+                            <button class="px-8 py-4 rounded-xl bg-slate-800 text-white font-semibold text-lg hover:bg-slate-700 transition-all border border-slate-700 flex items-center justify-center gap-2">
+                                <i class="ph-bold ph-play-circle"></i> Watch Demo
+                            </button>
+                        </div>
+                    </div>
+                </main>
+            `;
+        }
+
+        function renderLogin() {
+            return `
+                <div class="min-h-screen flex items-center justify-center bg-dark-bg relative overflow-hidden">
+                     <div class="absolute top-0 left-0 w-full h-full overflow-hidden -z-10">
+                        <div class="absolute top-1/4 left-1/4 w-96 h-96 bg-brand-600/10 rounded-full blur-[100px]"></div>
+                        <div class="absolute bottom-1/4 right-1/4 w-96 h-96 bg-blue-600/10 rounded-full blur-[100px]"></div>
+                    </div>
+
+                    <div class="w-full max-w-md p-8 glass-panel rounded-2xl shadow-2xl relative z-10 animate-slide-up border border-slate-700/50">
+                        <div class="text-center mb-8">
+                            <div class="w-12 h-12 bg-brand-500/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                                <i class="ph-fill ph-shield-check text-brand-500 text-2xl"></i>
+                            </div>
+                            <h2 class="text-3xl font-display font-bold text-white">Welcome Back</h2>
+                            <p class="text-slate-400 mt-2">Sign in to your ${BRAND_NAME} dashboard</p>
+                        </div>
+                        <form id="login-form" class="space-y-6">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-300 mb-2">Email Address</label>
+                                <div class="relative">
+                                    <i class="ph ph-envelope absolute left-3 top-3 text-slate-500"></i>
+                                    <input type="email" id="email" class="w-full bg-slate-800/50 border border-slate-700 rounded-lg py-2.5 pl-10 pr-4 text-white focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-all" placeholder="you@company.com" value="demo@auraguard.ai">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-300 mb-2">Password</label>
+                                <div class="relative">
+                                    <i class="ph ph-lock absolute left-3 top-3 text-slate-500"></i>
+                                    <input type="password" id="password" class="w-full bg-slate-800/50 border border-slate-700 rounded-lg py-2.5 pl-10 pr-4 text-white focus:outline-none focus:border-brand-500 focus:ring-1 focus:ring-brand-500 transition-all" placeholder="••••••••" value="password">
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full bg-brand-600 hover:bg-brand-500 text-white font-bold py-3 rounded-lg transition-all shadow-lg shadow-brand-500/20 flex justify-center items-center gap-2">
+                                Sign In <i class="ph-bold ph-arrow-right"></i>
+                            </button>
+                            <div class="mt-4 text-center text-xs text-slate-500 bg-slate-900/50 p-3 rounded border border-slate-800">
+                                <p class="mb-1"><span class="text-brand-400 font-bold">Demo:</span> demo@auraguard.ai / password</p>
+                                <p><span class="text-purple-400 font-bold">Admin:</span> admin@auraguard.ai / admin</p>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderDashboardLayout(contentHTML) {
+            const user = db.currentUser;
+            return `
+                <div class="flex h-screen overflow-hidden bg-dark-bg">
+                    <!-- Sidebar -->
+                    <aside class="${state.sidebarOpen ? 'w-64' : 'w-20'} hidden md:flex flex-col glass border-r border-slate-800 transition-all duration-300 z-20">
+                        <div class="h-16 flex items-center justify-center border-b border-slate-800/50">
+                            <div class="flex items-center gap-2 overflow-hidden px-4">
+                                <i class="ph-fill ph-shield-check text-brand-500 text-2xl shrink-0"></i>
+                                ${state.sidebarOpen ? '<span class="font-display font-bold text-lg text-white whitespace-nowrap">AuraGuard</span>' : ''}
+                            </div>
+                        </div>
+                        <div class="flex-1 overflow-y-auto py-4 px-3 custom-scrollbar">
+                            <nav class="space-y-1">
+                                ${renderSidebarItem('overview', 'ph-squares-four', 'Overview', state.activeTab)}
+                                ${renderSidebarItem('reputation', 'ph-star', 'Reputation', state.activeTab)}
+                                ${renderSidebarItem('inbox', 'ph-chat-circle-text', 'Reviews & Inbox', state.activeTab)}
+                                ${renderSidebarItem('campaigns', 'ph-megaphone', 'Campaigns', state.activeTab)}
+                                ${renderSidebarItem('crm', 'ph-users', 'CRM & Leads', state.activeTab)}
+                                ${renderSidebarItem('integrations', 'ph-plugs', 'Integrations', state.activeTab)}
+                                ${renderSidebarItem('ai', 'ph-magic-wand', 'AI Tools', state.activeTab)}
+                                ${renderSidebarItem('admin', 'ph-gear', 'Admin Panel', state.activeTab)}
+                            </nav>
+                        </div>
+                        <div class="p-4 border-t border-slate-800/50">
+                            <button onclick="window.toggleSidebar()" class="flex items-center justify-center w-full p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors">
+                                <i class="ph ${state.sidebarOpen ? 'ph-caret-double-left' : 'ph-caret-double-right'} text-lg"></i>
+                            </button>
+                        </div>
+                    </aside>
+
+                    <!-- Main Content -->
+                    <div class="flex-1 flex flex-col overflow-hidden relative">
+                        <header class="h-16 glass border-b border-slate-800 flex items-center justify-between px-6 z-10">
+                            <div class="flex items-center gap-4">
+                                <!-- Mobile Menu Button -->
+                                <button onclick="window.toggleSidebar()" class="md:hidden text-slate-400 hover:text-white">
+                                    <i class="ph ph-list text-2xl"></i>
+                                </button>
+                                <h2 class="text-lg font-semibold text-white capitalize tracking-wide">${state.activeTab === 'admin' ? 'Admin Panel' : state.activeTab}</h2>
+                            </div>
+                            <div class="flex items-center gap-6">
+                                <button class="relative text-slate-400 hover:text-white transition-colors">
+                                    <i class="ph ph-bell text-xl"></i>
+                                    <span class="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
+                                </button>
+                                <div class="flex items-center gap-3 border-l border-slate-700 pl-6">
+                                    <div class="text-right hidden sm:block">
+                                        <p class="text-sm font-medium text-white">${user.name}</p>
+                                        <p class="text-xs text-slate-500 capitalize">${user.role} Plan</p>
+                                    </div>
+                                    <img src="${user.avatar}" class="w-9 h-9 rounded-full border border-slate-600 hover:border-brand-500 transition-colors cursor-pointer">
+                                    <button onclick="window.logout()" class="text-slate-500 hover:text-red-400 ml-2 transition-colors" title="Logout">
+                                        <i class="ph ph-sign-out text-xl"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </header>
+                        <main class="flex-1 overflow-x-hidden overflow-y-auto p-6 bg-dark-bg/50 relative">
+                            ${contentHTML}
+                        </main>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderSidebarItem(id, icon, label, activeTab) {
+            // Logic: Only render Admin item if user is Admin
+            if (id === 'admin' && (!db.currentUser || db.currentUser.role !== 'admin')) {
+                return ''; 
+            }
+
+            const active = id === activeTab;
+            return `
+                <a href="#" onclick="window.changeTab('${id}')" class="group flex items-center px-3 py-3 text-sm font-medium rounded-lg transition-all duration-200 ${active ? 'bg-brand-500/10 text-brand-400' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white'}">
+                    <i class="ph ${icon} text-xl ${state.sidebarOpen ? 'mr-3' : 'mx-auto'} ${active ? 'text-brand-400' : 'text-slate-500 group-hover:text-white'}"></i>
+                    ${state.sidebarOpen ? `<span class="whitespace-nowrap">${label}</span>` : ''}
+                </a>
+            `;
+        }
+
+        // --- STANDARD DASHBOARD CONTENT ---
+
+        function renderDashboardContent() {
+            switch(state.activeTab) {
+                case 'overview': return renderOverview();
+                case 'reputation': return renderReputation();
+                case 'inbox': return renderInbox();
+                case 'campaigns': return renderCampaigns();
+                case 'integrations': return renderIntegrations();
+                case 'crm': return renderCRM();
+                case 'ai': return renderAITools();
+                default: return renderOverview();
+            }
+        }
+
+        // --- ADMIN PANEL CONTENT ---
+
+        function renderAdminPanel() {
+            return `
+                <div class="space-y-6 animate-fade-in">
+                    <div class="flex items-center justify-between p-4 bg-red-500/10 border border-red-500/20 rounded-lg">
+                        <div class="flex items-center gap-3">
+                            <i class="ph-fill ph-shield-warning text-red-500 text-xl"></i>
+                            <span class="text-red-400 font-bold uppercase tracking-wide">Admin Mode Active</span>
+                        </div>
+                        <button onclick="window.changeTab('overview')" class="text-xs text-red-300 hover:text-white font-medium bg-red-500/10 px-3 py-1.5 rounded border border-red-500/20 transition-colors">Exit Admin</button>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="glass-panel p-6 rounded-xl border border-slate-700/50">
+                            <h3 class="text-slate-400 text-sm font-bold uppercase tracking-wider mb-2">Total Users</h3>
+                            <p class="text-3xl font-bold text-white mt-1">2,453</p>
+                            <div class="text-green-400 text-xs font-medium mt-2 flex items-center gap-1"><i class="ph-bold ph-trend-up"></i> +12% this week</div>
+                        </div>
+                        <div class="glass-panel p-6 rounded-xl border border-slate-700/50">
+                            <h3 class="text-slate-400 text-sm font-bold uppercase tracking-wider mb-2">Monthly Revenue (MRR)</h3>
+                            <p class="text-3xl font-bold text-white mt-1">$124,500</p>
+                            <div class="text-green-400 text-xs font-medium mt-2 flex items-center gap-1"><i class="ph-bold ph-trend-up"></i> +4.5% vs last month</div>
+                        </div>
+                        <div class="glass-panel p-6 rounded-xl border border-slate-700/50">
+                            <h3 class="text-slate-400 text-sm font-bold uppercase tracking-wider mb-2">System Health</h3>
+                            <p class="text-3xl font-bold text-brand-400 mt-1">99.9%</p>
+                            <div class="text-brand-400 text-xs font-medium mt-2">All systems operational</div>
+                        </div>
+                    </div>
+
+                    <div class="glass-panel rounded-xl border border-slate-700/50 overflow-hidden">
+                        <div class="px-6 py-4 border-b border-slate-700/50 flex justify-between items-center">
+                            <h3 class="font-bold text-white">Recent System Logs</h3>
+                            <button class="text-xs text-slate-400 hover:text-white">Export</button>
+                        </div>
+                        <div class="p-0">
+                            <table class="w-full text-left text-sm text-slate-400 font-mono">
+                                <tbody class="divide-y divide-slate-800/50">
+                                    <tr class="hover:bg-slate-800/30">
+                                        <td class="px-6 py-3 text-slate-500">10:42:01 AM</td>
+                                        <td class="px-6 py-3 text-slate-300">User #1240 upgraded to Pro</td>
+                                        <td class="px-6 py-3"><span class="text-green-400 font-bold">SUCCESS</span></td>
+                                    </tr>
+                                    <tr class="hover:bg-slate-800/30">
+                                        <td class="px-6 py-3 text-slate-500">10:38:22 AM</td>
+                                        <td class="px-6 py-3 text-slate-300">Failed login attempt (IP: 192.168.x.x)</td>
+                                        <td class="px-6 py-3"><span class="text-red-400 font-bold">WARNING</span></td>
+                                    </tr>
+                                    <tr class="hover:bg-slate-800/30">
+                                        <td class="px-6 py-3 text-slate-500">10:35:10 AM</td>
+                                        <td class="px-6 py-3 text-slate-300">Automated backup completed</td>
+                                        <td class="px-6 py-3"><span class="text-blue-400 font-bold">INFO</span></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- PAGE SUB-COMPONENTS ---
+
+        function renderOverview() {
+            return `
+                <div class="space-y-6 animate-fade-in">
+                    <!-- Stats Grid -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        ${renderStatCard('Reputation Score', '87', '+2.4%', 'ph-trend-up', 'text-brand-500')}
+                        ${renderStatCard('Total Reviews', '1,248', '+12%', 'ph-chat-text', 'text-blue-500')}
+                        ${renderStatCard('Avg Rating', '4.8', '+0.1', 'ph-star', 'text-yellow-500')}
+                        ${renderStatCard('Positive Sentiment', '78%', '+5%', 'ph-smiley', 'text-green-500')}
+                    </div>
+                    
+                    <!-- Charts Section -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="lg:col-span-2 glass-panel rounded-xl p-6 border border-slate-700/50">
+                            <div class="flex items-center justify-between mb-6">
+                                <h3 class="text-lg font-semibold text-white">Review Analytics</h3>
+                                <select class="bg-slate-800 border border-slate-700 text-sm rounded-lg px-3 py-1.5 text-slate-300 focus:outline-none focus:border-brand-500 cursor-pointer">
+                                    <option>Last 7 Days</option>
+                                    <option>Last 30 Days</option>
+                                </select>
+                            </div>
+                            <div class="h-72 w-full">
+                                <canvas id="mainChart"></canvas>
+                            </div>
+                        </div>
+                        
+                        <!-- Recent Activity Feed -->
+                        <div class="glass-panel rounded-xl p-6 border border-slate-700/50 flex flex-col h-full">
+                            <h3 class="text-lg font-semibold text-white mb-4">Recent Reviews</h3>
+                            <div class="flex-1 space-y-4 overflow-y-auto pr-2 max-h-[320px] custom-scrollbar">
+                                ${db.reviews.map(review => `
+                                    <div onclick="window.showReviewDetail(${review.id})" class="flex items-start gap-3 p-3 rounded-lg bg-slate-800/30 hover:bg-slate-800 transition-colors cursor-pointer group border border-transparent hover:border-slate-700">
+                                        <div class="w-8 h-8 rounded-full bg-gradient-to-br from-slate-700 to-slate-800 flex items-center justify-center text-xs font-bold text-white border border-slate-600 group-hover:border-brand-500/50 transition-colors">
+                                            ${review.user.charAt(0)}
+                                        </div>
+                                        <div class="flex-1 min-w-0">
+                                            <div class="flex items-center justify-between mb-1">
+                                                <span class="text-sm font-medium text-white truncate">${review.user}</span>
+                                                <div class="flex text-yellow-500 text-xs">${'<i class="ph-fill ph-star"></i>'.repeat(review.rating)}</div>
+                                            </div>
+                                            <p class="text-xs text-slate-400 mt-1 line-clamp-2 leading-relaxed">${review.content}</p>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderReputation() {
+            return `
+                <div class="space-y-6 animate-fade-in">
+                    <!-- Main Score Card -->
+                    <div class="glass-panel rounded-xl p-8 text-center border border-slate-700/50 relative overflow-hidden group">
+                        <div class="absolute inset-0 bg-brand-500/5 group-hover:bg-brand-500/10 transition-colors duration-500"></div>
+                        <div class="relative z-10">
+                            <h2 class="text-6xl font-display font-bold text-white mb-2 tracking-tighter">87</h2>
+                            <p class="text-brand-400 font-bold uppercase tracking-widest text-sm mb-6">Excellent Reputation</p>
+                            <div class="w-full max-w-md mx-auto h-3 bg-slate-800 rounded-full overflow-hidden shadow-inner">
+                                <div class="h-full bg-gradient-to-r from-brand-600 to-cyan-400 w-[87%] rounded-full shadow-[0_0_15px_rgba(20,184,166,0.6)] animate-pulse-slow"></div>
+                            </div>
+                            <p class="mt-4 text-sm text-slate-400">You rank in the top 5% of your industry</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="glass-panel rounded-xl p-6 border border-slate-700/50">
+                            <h3 class="font-semibold text-white mb-6 flex items-center gap-2">
+                                <i class="ph ph-chart-pie-slice text-brand-500"></i> Sentiment Breakdown
+                            </h3>
+                            <div class="h-64 relative flex items-center justify-center">
+                                <canvas id="sentimentChart"></canvas>
+                            </div>
+                        </div>
+                        <div class="glass-panel rounded-xl p-6 border border-slate-700/50">
+                            <h3 class="font-semibold text-white mb-6 flex items-center gap-2">
+                                <i class="ph ph-users-three text-blue-500"></i> Competitor Benchmark
+                            </h3>
+                            <div class="space-y-5">
+                                ${['AuraGuard', 'Competitor A', 'Competitor B'].map((name, i) => `
+                                    <div>
+                                        <div class="flex justify-between text-sm mb-2">
+                                            <span class="text-slate-300 font-medium">${name}</span>
+                                            <span class="text-white font-bold">${[87, 72, 65][i]}</span>
+                                        </div>
+                                        <div class="w-full bg-slate-800 rounded-full h-2.5 shadow-inner">
+                                            <div class="h-2.5 rounded-full shadow-sm transition-all duration-1000 ease-out" 
+                                                 style="width: ${[87, 72, 65][i]}%; background-color: ${i===0 ? '#14b8a6' : '#475569'}"></div>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderInbox() {
+            return `
+                <div class="flex flex-col h-full animate-fade-in">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-xl font-bold text-white">Inbox <span class="text-slate-500 text-sm font-normal ml-2">${db.reviews.length} new items</span></h2>
+                        <div class="flex gap-2">
+                            <button class="px-3 py-1.5 text-xs font-medium bg-slate-800 text-slate-300 rounded hover:bg-slate-700 border border-slate-700">All</button>
+                            <button class="px-3 py-1.5 text-xs font-medium bg-transparent text-slate-500 rounded hover:text-white">Unreplied</button>
+                        </div>
+                    </div>
+                    
+                    <div class="glass-panel rounded-xl border border-slate-700/50 flex flex-col h-full overflow-hidden">
+                        <div class="overflow-y-auto flex-1 p-4 space-y-4 custom-scrollbar">
+                            ${db.reviews.map(review => `
+                                <div class="p-4 bg-slate-800/40 rounded-xl border border-slate-700 hover:border-slate-600 transition-all group">
+                                    <div class="flex justify-between items-start mb-3">
+                                        <div class="flex items-center gap-3">
+                                            <div class="w-10 h-10 rounded-full bg-gradient-to-br from-brand-500 to-blue-600 flex items-center justify-center text-white font-bold text-lg shadow-lg shadow-brand-500/20">
+                                                ${review.user.charAt(0)}
+                                            </div>
+                                            <div>
+                                                <h4 class="font-semibold text-white">${review.user}</h4>
+                                                <div class="flex items-center gap-2 text-xs text-slate-400">
+                                                    <span class="flex items-center gap-1"><i class="ph-fill ph-${review.platform.toLowerCase() === 'google' ? 'google-logo' : review.platform.toLowerCase() === 'facebook' ? 'facebook-logo' : 'globe'}"></i> ${review.platform}</span>
+                                                    <span class="w-1 h-1 rounded-full bg-slate-600"></span>
+                                                    <span>${review.date}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <span class="px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${review.sentiment === 'Positive' ? 'bg-green-500/10 text-green-400 border border-green-500/20' : review.sentiment === 'Negative' ? 'bg-red-500/10 text-red-400 border border-red-500/20' : 'bg-yellow-500/10 text-yellow-400 border border-yellow-500/20'}">${review.sentiment}</span>
+                                    </div>
+                                    
+                                    <div class="flex text-yellow-500 text-sm mb-3">
+                                        ${'<i class="ph-fill ph-star"></i>'.repeat(review.rating)}${'<i class="ph ph-star"></i>'.repeat(5-review.rating)}
+                                    </div>
+                                    
+                                    <p class="text-slate-300 text-sm mb-4 leading-relaxed bg-slate-900/30 p-3 rounded-lg">"${review.content}"</p>
+                                    
+                                    <div class="flex items-center gap-3 pt-2 border-t border-slate-700/50">
+                                        <button onclick="window.openAIReplyModal('${review.content.replace(/'/g, "\\'")}')" class="flex items-center gap-2 text-sm bg-brand-600 hover:bg-brand-500 text-white px-4 py-2 rounded-lg transition-all shadow-lg shadow-brand-500/20 font-medium">
+                                            <i class="ph-bold ph-magic-wand"></i> AI Reply
+                                        </button>
+                                        <button class="text-slate-400 hover:text-white text-sm px-3 py-2 transition-colors">Archive</button>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderCampaigns() {
+            return `
+                <div class="space-y-6 animate-fade-in">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <h2 class="text-xl font-bold text-white">Campaigns</h2>
+                        <button onclick="showToast('Campaign Builder Started', 'info')" class="bg-brand-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-brand-500 flex items-center gap-2 transition-all shadow-lg shadow-brand-500/20">
+                            <i class="ph-bold ph-plus"></i> New Campaign
+                        </button>
+                    </div>
+                    <div class="glass-panel rounded-xl border border-slate-700/50 overflow-hidden">
+                        <table class="w-full text-left text-sm text-slate-400">
+                            <thead class="bg-slate-800/50 text-slate-200 uppercase text-xs font-bold">
+                                <tr>
+                                    <th class="px-6 py-4">Campaign Name</th>
+                                    <th class="px-6 py-4">Status</th>
+                                    <th class="px-6 py-4">Sent</th>
+                                    <th class="px-6 py-4">Open Rate</th>
+                                    <th class="px-6 py-4">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-700/50">
+                                ${db.campaigns.map(c => `
+                                    <tr class="hover:bg-slate-800/30 transition-colors">
+                                        <td class="px-6 py-4 font-medium text-white">${c.name}</td>
+                                        <td class="px-6 py-4">
+                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${c.status === 'Active' ? 'bg-green-500/10 text-green-400 border border-green-500/20' : 'bg-slate-700 text-slate-400 border border-slate-600'}">
+                                                <span class="w-1.5 h-1.5 rounded-full ${c.status === 'Active' ? 'bg-green-400' : 'bg-slate-400'}"></span> ${c.status}
+                                            </span>
+                                        </td>
+                                        <td class="px-6 py-4 font-mono">${c.sent.toLocaleString()}</td>
+                                        <td class="px-6 py-4">${c.sent > 0 ? Math.round((c.opened/c.sent)*100) + '%' : '-'}</td>
+                                        <td class="px-6 py-4">
+                                            <button class="text-brand-400 hover:text-brand-300 font-medium transition-colors">Manage</button>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderIntegrations() {
+            return `
+                <div class="space-y-6 animate-fade-in max-w-5xl mx-auto">
+                    <div class="text-center mb-10">
+                        <h2 class="text-2xl font-bold text-white mb-2">Connect Your Stack</h2>
+                        <p class="text-slate-400">Sync your data seamlessly with 100+ platforms.</p>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        ${db.integrations.map(int => `
+                            <div class="glass-panel p-5 rounded-xl border border-slate-700/50 flex items-center justify-between hover:border-slate-600 transition-colors">
+                                <div class="flex items-center gap-4">
+                                    <div class="w-12 h-12 bg-slate-800 rounded-xl flex items-center justify-center text-2xl text-white shadow-inner">
+                                        <i class="ph ${int.icon}"></i>
+                                    </div>
+                                    <div>
+                                        <h4 class="font-medium text-white text-lg">${int.name}</h4>
+                                        <p class="text-xs ${int.status === 'Connected' || int.status === 'Active' ? 'text-green-400' : 'text-slate-500'} font-semibold uppercase tracking-wider">${int.status}</p>
+                                    </div>
+                                </div>
+                                <button onclick="this.innerText = (this.innerText === 'Configure') ? 'Connected' : 'Connect'; showToast('Integration updated', 'success')" class="px-5 py-2 rounded-lg text-sm font-medium transition-all ${int.status === 'Connected' || int.status === 'Active' ? 'bg-slate-700 text-white hover:bg-slate-600' : 'bg-brand-600 text-white hover:bg-brand-500 shadow-lg shadow-brand-500/20'}">
+                                    ${int.status === 'Connected' || int.status === 'Active' ? 'Configure' : 'Connect'}
+                                </button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderCRM() {
+            return `
+                <div class="space-y-6 animate-fade-in">
+                    <h2 class="text-xl font-bold text-white">Contacts & Leads</h2>
+                    <div class="glass-panel rounded-xl border border-slate-700/50 overflow-hidden">
+                        <table class="w-full text-left text-sm text-slate-400">
+                            <thead class="bg-slate-800/50 text-slate-200 uppercase text-xs font-bold">
+                                <tr>
+                                    <th class="px-6 py-4">Name</th>
+                                    <th class="px-6 py-4">Email</th>
+                                    <th class="px-6 py-4">Status</th>
+                                    <th class="px-6 py-4">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-700/50">
+                                <tr class="hover:bg-slate-800/30 transition-colors">
+                                    <td class="px-6 py-4 font-medium text-white flex items-center gap-3">
+                                        <div class="w-8 h-8 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold">A</div> 
+                                        Alice Freeman
+                                    </td>
+                                    <td class="px-6 py-4">alice@example.com</td>
+                                    <td class="px-6 py-4"><span class="px-2.5 py-1 bg-blue-500/10 text-blue-400 border border-blue-500/20 rounded text-xs font-bold">LEAD</span></td>
+                                    <td class="px-6 py-4"><button class="text-brand-400 hover:underline">View</button></td>
+                                </tr>
+                                <tr class="hover:bg-slate-800/30 transition-colors">
+                                    <td class="px-6 py-4 font-medium text-white flex items-center gap-3">
+                                        <div class="w-8 h-8 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold">R</div> 
+                                        Robert Chen
+                                    </td>
+                                    <td class="px-6 py-4">rob.chen@tech.co</td>
+                                    <td class="px-6 py-4"><span class="px-2.5 py-1 bg-yellow-500/10 text-yellow-400 border border-yellow-500/20 rounded text-xs font-bold">NEGOTIATION</span></td>
+                                    <td class="px-6 py-4"><button class="text-brand-400 hover:underline">View</button></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderAITools() {
+            return `
+                <div class="space-y-6 animate-fade-in">
+                    <!-- Hero Section -->
+                    <div class="p-6 rounded-xl bg-gradient-to-r from-purple-900/40 to-blue-900/40 border border-purple-500/30 relative overflow-hidden">
+                        <div class="absolute -right-10 -top-10 w-40 h-40 bg-purple-500/20 blur-[60px] rounded-full"></div>
+                        <div class="relative z-10 flex items-start gap-4">
+                            <div class="p-3 bg-purple-500/20 rounded-lg border border-purple-500/30">
+                                <i class="ph-fill ph-sparkle text-purple-400 text-2xl"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-xl font-bold text-white">AI Command Center</h2>
+                                <p class="text-slate-300 text-sm mt-1">Generate responses, analyze trends, and automate workflows.</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <!-- Generator -->
+                        <div class="glass-panel p-6 rounded-xl border border-slate-700/50">
+                            <h3 class="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                                <i class="ph ph-pencil-simple-line text-brand-500"></i> Smart Response Generator
+                            </h3>
+                            <textarea id="ai-input" class="w-full h-32 bg-slate-900/50 border border-slate-700 rounded-lg p-3 text-sm text-slate-200 focus:outline-none focus:border-brand-500 mb-4 resize-none transition-all" placeholder="Paste a review or customer query here..."></textarea>
+                            <div class="flex justify-between items-center">
+                                <select class="bg-slate-800 border border-slate-700 text-xs rounded px-3 py-2 text-slate-300 focus:outline-none cursor-pointer">
+                                    <option>Professional Tone</option>
+                                    <option>Friendly Tone</option>
+                                    <option>Apologetic Tone</option>
+                                </select>
+                                <button id="ai-gen-btn" onclick="window.generateResponse()" class="bg-brand-600 hover:bg-brand-500 text-white px-5 py-2 rounded-lg text-sm font-medium flex items-center gap-2 transition-all shadow-lg shadow-brand-500/20">
+                                    <i class="ph-bold ph-magic-wand"></i> Generate
+                                </button>
+                            </div>
+                            <div id="ai-output-area" class="mt-6 hidden">
+                                <div class="flex justify-between items-center mb-2">
+                                    <div class="text-xs text-brand-400 font-bold uppercase tracking-wider">Suggested Response:</div>
+                                    <button onclick="window.copyToClipboard(document.getElementById('ai-output-text').innerText)" class="text-xs text-slate-400 hover:text-white flex items-center gap-1"><i class="ph ph-copy"></i> Copy</button>
+                                </div>
+                                <div class="p-4 bg-slate-800/80 rounded-lg text-sm text-slate-200 border border-slate-700/50 relative overflow-hidden">
+                                    <p id="ai-output-text" class="relative z-10 leading-relaxed"></p>
+                                    <div class="absolute inset-0 bg-gradient-to-r from-transparent via-brand-500/5 to-transparent -translate-x-full animate-[shimmer_2s_infinite]"></div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Prediction Placeholder -->
+                        <div class="glass-panel p-6 rounded-xl border border-slate-700/50 flex flex-col">
+                            <h3 class="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                                <i class="ph ph-chart-line-up text-blue-500"></i> Trend Prediction
+                            </h3>
+                            <div class="flex-1 flex items-center justify-center border border-dashed border-slate-700 rounded-lg bg-slate-800/20">
+                                <div class="text-center p-6">
+                                    <div class="w-16 h-16 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4 border border-slate-700">
+                                        <i class="ph ph-brain text-3xl text-slate-500"></i>
+                                    </div>
+                                    <p class="text-sm text-slate-400 font-medium">AI analyzing historical data...</p>
+                                    <p class="text-xs text-slate-500 mt-2">Feature coming in v2.1</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderStatCard(title, value, change, icon, colorClass) {
+            return `
+                <div class="glass-panel p-6 rounded-xl border border-slate-700/50 hover:border-slate-600 transition-all group hover:shadow-lg hover:shadow-brand-500/5">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-slate-400 text-sm font-bold uppercase tracking-wider">${title}</p>
+                            <h3 class="text-2xl font-bold text-white mt-1">${value}</h3>
+                        </div>
+                        <div class="p-2 bg-slate-800 rounded-lg group-hover:bg-slate-700 transition-colors border border-slate-700/50 group-hover:border-slate-600">
+                            <i class="ph ${icon} text-xl ${colorClass}"></i>
+                        </div>
+                    </div>
+                    <p class="text-xs mt-4 flex items-center gap-1 font-semibold ${change.startsWith('+') ? 'text-green-400' : 'text-red-400'}">
+                        <i class="ph-bold ${change.startsWith('+') ? 'ph-trend-up' : 'ph-trend-down'}"></i>
+                        ${change} <span class="text-slate-500 font-normal ml-1">vs last month</span>
+                    </p>
+                </div>
+            `;
+        }
+
+        // --- CHART INITIALIZATION ---
+        
+        function initCharts() {
+            // Main Line Chart
+            const ctxMain = document.getElementById('mainChart');
+            if (ctxMain && !ctxMain.chart) {
+                // Gradient Fill
+                const gradient = ctxMain.getContext('2d').createLinearGradient(0, 0, 0, 400);
+                gradient.addColorStop(0, 'rgba(20, 184, 166, 0.5)');
+                gradient.addColorStop(1, 'rgba(20, 184, 166, 0)');
+
+                ctxMain.chart = new Chart(ctxMain, {
+                    type: 'line',
+                    data: { 
+                        labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], 
+                        datasets: [{ 
+                            label: 'Reviews', 
+                            data: [12, 19, 15, 25, 22, 30, 45], 
+                            borderColor: '#14b8a6', 
+                            backgroundColor: gradient, 
+                            tension: 0.4, 
+                            fill: true, 
+                            pointBackgroundColor: '#0f172a', 
+                            pointBorderColor: '#14b8a6', 
+                            pointBorderWidth: 2,
+                            pointRadius: 4,
+                            pointHoverRadius: 6
+                        }] 
+                    },
+                    options: { 
+                        responsive: true, 
+                        maintainAspectRatio: false, 
+                        plugins: { legend: { display: false }, tooltip: { backgroundColor: '#1e293b', titleColor: '#f8fafc', bodyColor: '#cbd5e1', borderColor: '#334155', borderWidth: 1, padding: 10, displayColors: false } }, 
+                        scales: { 
+                            y: { grid: { color: 'rgba(51, 65, 85, 0.3)' }, ticks: { color: '#94a3b8' }, border: { display: false } }, 
+                            x: { grid: { display: false }, ticks: { color: '#94a3b8' }, border: { display: false } } 
+                        } 
+                    }
+                });
+            }
+
+            // Sentiment Doughnut Chart
+            const ctxSentiment = document.getElementById('sentimentChart');
+            if (ctxSentiment && !ctxSentiment.chart) {
+                ctxSentiment.chart = new Chart(ctxSentiment, {
+                    type: 'doughnut',
+                    data: { 
+                        labels: ['Positive', 'Neutral', 'Negative'], 
+                        datasets: [{ 
+                            data: [78, 15, 7], 
+                            backgroundColor: ['#14b8a6', '#fbbf24', '#ef4444'], 
+                            borderWidth: 0,
+                            hoverOffset: 4
+                        }] 
+                    },
+                    options: { 
+                        responsive: true, 
+                        maintainAspectRatio: false, 
+                        cutout: '75%',
+                        plugins: { 
+                            legend: { position: 'bottom', labels: { color: '#cbd5e1', usePointStyle: true, padding: 20 } } 
+                        } 
+                    }
+                });
+            }
+        }
+
+        // --- BOOTSTRAP ---
+        // Initialize app based on window size (mobile default)
+        if(window.innerWidth < 768) state.sidebarOpen = false;
+        
+        // Initial Render
+        render();
+
+    </script>
+</body>
+</html>
